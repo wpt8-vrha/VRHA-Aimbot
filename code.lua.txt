@@ -1,0 +1,585 @@
+--[[
+    VRHA aimbot
+    made by wpt8
+
+    Roblox Arsenal aimbot menu.
+    File: VRHA.lua
+    Usage: execute with any executor (Delta / Solara / Synapse / Wave).
+    No offsets. No dependencies. No external UI library.
+]]
+
+local Players          = game:GetService("Players")
+local RunService       = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace        = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera      = Workspace.CurrentCamera
+
+-- ============================================================
+-- CONFIG
+-- ============================================================
+
+local Config = {
+    Enabled     = false,
+    Keybind     = Enum.KeyCode.E,
+    HoldMode    = true,          -- true = hold, false = toggle
+    FOV         = 120,           -- pixels (radius)
+    Smoothness  = 5,             -- 1 = instant, 20 = slow
+    MaxDistance = 600,           -- studs
+    AimPart     = "Head",
+    WallCheck   = true,
+    TeamCheck   = true,
+}
+
+local Aiming   = false
+local Rebinding = false
+
+-- ============================================================
+-- GUI HELPERS
+-- ============================================================
+
+local function corner(inst, r)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, r)
+    c.Parent = inst
+    return c
+end
+
+local function gui_parent()
+    if type(gethui) == "function" then
+        local ok, hui = pcall(gethui)
+        if ok and hui then return hui end
+    end
+    local ok, core = pcall(function() return game:GetService("CoreGui") end)
+    if ok and core then return core end
+    return LocalPlayer:WaitForChild("PlayerGui")
+end
+
+-- ============================================================
+-- ROOT
+-- ============================================================
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name         = "VRHA"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.DisplayOrder = 999
+ScreenGui.Parent       = gui_parent()
+
+-- FOV circle (achter het menu)
+local FovCircle = Instance.new("Frame")
+FovCircle.Name                 = "FovCircle"
+FovCircle.AnchorPoint          = Vector2.new(0.5, 0.5)
+FovCircle.Position             = UDim2.fromScale(0.5, 0.5)
+FovCircle.BackgroundTransparency = 1
+FovCircle.BorderSizePixel      = 0
+FovCircle.Visible              = false
+FovCircle.Parent               = ScreenGui
+
+local FovStroke = Instance.new("UIStroke")
+FovStroke.Color        = Color3.fromRGB(0, 170, 255)
+FovStroke.Thickness    = 1.5
+FovStroke.Transparency = 0.35
+FovStroke.Parent       = FovCircle
+corner(FovCircle, 9999)
+
+-- ============================================================
+-- MAIN FRAME
+-- ============================================================
+
+local Main = Instance.new("Frame")
+Main.Name               = "Main"
+Main.Size               = UDim2.fromOffset(262, 430)
+Main.Position           = UDim2.new(0.5, -131, 0.5, -215)
+Main.BackgroundColor3   = Color3.fromRGB(16, 16, 20)
+Main.BorderSizePixel    = 0
+Main.ClipsDescendants   = true
+Main.Active             = true
+Main.Parent             = ScreenGui
+corner(Main, 10)
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Color     = Color3.fromRGB(40, 40, 50)
+MainStroke.Thickness = 1
+MainStroke.Parent    = Main
+
+-- header
+local Header = Instance.new("Frame")
+Header.Size             = UDim2.new(1, 0, 0, 46)
+Header.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+Header.BorderSizePixel  = 0
+Header.Parent           = Main
+
+local Title = Instance.new("TextLabel")
+Title.Size               = UDim2.new(1, -24, 0, 22)
+Title.Position           = UDim2.new(0, 12, 0, 8)
+Title.BackgroundTransparency = 1
+Title.Font               = Enum.Font.GothamBold
+Title.TextSize           = 14
+Title.TextColor3         = Color3.fromRGB(255, 255, 255)
+Title.TextXAlignment     = Enum.TextXAlignment.Left
+Title.Text               = "VRHA aimbot"
+Title.Parent             = Header
+
+local Credit = Instance.new("TextLabel")
+Credit.Size               = UDim2.new(1, -24, 0, 14)
+Credit.Position           = UDim2.new(0, 12, 0, 26)
+Credit.BackgroundTransparency = 1
+Credit.Font               = Enum.Font.Gotham
+Credit.TextSize           = 11
+Credit.TextColor3         = Color3.fromRGB(120, 120, 135)
+Credit.TextXAlignment     = Enum.TextXAlignment.Left
+Credit.Text               = "made by wpt8"
+Credit.Parent             = Header
+
+-- content
+local Content = Instance.new("ScrollingFrame")
+Content.Size                 = UDim2.new(1, -24, 1, -58)
+Content.Position             = UDim2.new(0, 12, 0, 52)
+Content.BackgroundTransparency = 1
+Content.BorderSizePixel      = 0
+Content.ScrollBarThickness   = 2
+Content.ScrollBarImageColor3 = Color3.fromRGB(60, 60, 70)
+Content.CanvasSize           = UDim2.new(0, 0, 0, 0)
+Content.AutomaticCanvasSize  = Enum.AutomaticSize.Y
+Content.Parent               = Main
+
+local Layout = Instance.new("UIListLayout")
+Layout.Padding   = UDim.new(0, 6)
+Layout.SortOrder = Enum.SortOrder.LayoutOrder
+Layout.Parent    = Content
+
+-- ============================================================
+-- WIDGETS
+-- ============================================================
+
+local function makeToggle(parent, label, default, onChanged)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 34)
+    row.BackgroundTransparency = 1
+    row.Parent = parent
+
+    local text = Instance.new("TextLabel")
+    text.Size = UDim2.new(1, -60, 1, 0)
+    text.BackgroundTransparency = 1
+    text.Font = Enum.Font.GothamMedium
+    text.TextSize = 12
+    text.TextColor3 = Color3.fromRGB(200, 200, 210)
+    text.TextXAlignment = Enum.TextXAlignment.Left
+    text.Text = label
+    text.Parent = row
+
+    local pill = Instance.new("Frame")
+    pill.Size = UDim2.fromOffset(36, 18)
+    pill.Position = UDim2.new(1, -36, 0.5, -9)
+    pill.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+    pill.Parent = row
+    corner(pill, 9)
+
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.fromOffset(14, 14)
+    knob.Position = UDim2.new(0, 2, 0.5, -7)
+    knob.BackgroundColor3 = Color3.fromRGB(150, 150, 160)
+    knob.Parent = pill
+    corner(knob, 7)
+
+    local state = default
+    local function render()
+        pill.BackgroundColor3  = state and Color3.fromRGB(0, 170, 255) or Color3.fromRGB(40, 40, 48)
+        knob.BackgroundColor3  = state and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(150, 150, 160)
+        knob.Position          = state and UDim2.new(1, -16, 0.5, -7) or UDim2.new(0, 2, 0.5, -7)
+    end
+    render()
+
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.fromScale(1, 1)
+    btn.BackgroundTransparency = 1
+    btn.Text = ""
+    btn.Parent = row
+    btn.MouseButton1Click:Connect(function()
+        state = not state
+        render()
+        onChanged(state)
+    end)
+
+    return row
+end
+
+local function makeSlider(parent, label, min, max, default, onChanged)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 38)
+    row.BackgroundTransparency = 1
+    row.Parent = parent
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -60, 0, 16)
+    lbl.BackgroundTransparency = 1
+    lbl.Font = Enum.Font.GothamMedium
+    lbl.TextSize = 12
+    lbl.TextColor3 = Color3.fromRGB(200, 200, 210)
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Text = label
+    lbl.Parent = row
+
+    local val = Instance.new("TextLabel")
+    val.Size = UDim2.new(1, 0, 0, 16)
+    val.BackgroundTransparency = 1
+    val.Font = Enum.Font.Gotham
+    val.TextSize = 12
+    val.TextColor3 = Color3.fromRGB(0, 170, 255)
+    val.TextXAlignment = Enum.TextXAlignment.Right
+    val.Text = tostring(default)
+    val.Parent = row
+
+    local track = Instance.new("Frame")
+    track.Size = UDim2.new(1, 0, 0, 4)
+    track.Position = UDim2.new(0, 0, 0, 26)
+    track.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+    track.BorderSizePixel = 0
+    track.Parent = row
+    corner(track, 2)
+
+    local fill = Instance.new("Frame")
+    fill.Size = UDim2.new((default - min) / (max - min), 0, 1, 0)
+    fill.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+    fill.BorderSizePixel = 0
+    fill.Parent = track
+    corner(fill, 2)
+
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.fromOffset(10, 10)
+    knob.AnchorPoint = Vector2.new(0.5, 0.5)
+    knob.Position = UDim2.new((default - min) / (max - min), 0, 0.5, 0)
+    knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    knob.Parent = track
+    corner(knob, 5)
+
+    local value = default
+    local dragging = false
+
+    local function setFromX(x)
+        local rel = math.clamp((x - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
+        value = math.floor(min + (max - min) * rel + 0.5)
+        fill.Size  = UDim2.new(rel, 0, 1, 0)
+        knob.Position = UDim2.new(rel, 0, 0.5, 0)
+        val.Text = tostring(value)
+        onChanged(value)
+    end
+
+    local hit = Instance.new("TextButton")
+    hit.Size = UDim2.new(1, 0, 0, 16)
+    hit.Position = UDim2.new(0, 0, 0, 20)
+    hit.BackgroundTransparency = 1
+    hit.Text = ""
+    hit.Parent = row
+
+    hit.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            setFromX(input.Position.X)
+        end
+    end)
+
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = false
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+            setFromX(input.Position.X)
+        end
+    end)
+
+    return row
+end
+
+local function makeCycle(parent, label, options, defaultIndex, onChanged)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 34)
+    row.BackgroundTransparency = 1
+    row.Parent = parent
+
+    local text = Instance.new("TextLabel")
+    text.Size = UDim2.new(1, -110, 1, 0)
+    text.BackgroundTransparency = 1
+    text.Font = Enum.Font.GothamMedium
+    text.TextSize = 12
+    text.TextColor3 = Color3.fromRGB(200, 200, 210)
+    text.TextXAlignment = Enum.TextXAlignment.Left
+    text.Text = label
+    text.Parent = row
+
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.fromOffset(100, 22)
+    btn.Position = UDim2.new(1, -100, 0.5, -11)
+    btn.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+    btn.AutoButtonColor = false
+    btn.Font = Enum.Font.GothamMedium
+    btn.TextSize = 11
+    btn.TextColor3 = Color3.fromRGB(0, 170, 255)
+    btn.Text = options[defaultIndex]
+    btn.Parent = row
+    corner(btn, 5)
+
+    local index = defaultIndex
+    btn.MouseButton1Click:Connect(function()
+        index = index % #options + 1
+        btn.Text = options[index]
+        onChanged(options[index], index)
+    end)
+
+    return row
+end
+
+local function makeKeybind(parent, label, default, onChanged)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 34)
+    row.BackgroundTransparency = 1
+    row.Parent = parent
+
+    local text = Instance.new("TextLabel")
+    text.Size = UDim2.new(1, -110, 1, 0)
+    text.BackgroundTransparency = 1
+    text.Font = Enum.Font.GothamMedium
+    text.TextSize = 12
+    text.TextColor3 = Color3.fromRGB(200, 200, 210)
+    text.TextXAlignment = Enum.TextXAlignment.Left
+    text.Text = label
+    text.Parent = row
+
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.fromOffset(100, 22)
+    btn.Position = UDim2.new(1, -100, 0.5, -11)
+    btn.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+    btn.AutoButtonColor = false
+    btn.Font = Enum.Font.GothamMedium
+    btn.TextSize = 11
+    btn.TextColor3 = Color3.fromRGB(0, 170, 255)
+    btn.Text = default.Name
+    btn.Parent = row
+    corner(btn, 5)
+
+    local current = default
+
+    btn.MouseButton1Click:Connect(function()
+        Rebinding = true
+        btn.Text = "press key..."
+    end)
+
+    UserInputService.InputBegan:Connect(function(input, gpe)
+        if not Rebinding then return end
+        if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+        Rebinding = false
+        current = input.KeyCode
+        btn.Text = current.Name
+        onChanged(current)
+    end)
+
+    return row
+end
+
+-- ============================================================
+-- MENU BUILD
+-- ============================================================
+
+makeToggle(Content, "Aimbot", Config.Enabled, function(v)
+    Config.Enabled = v
+    Aiming = false
+    FovCircle.Visible = v
+end)
+
+makeKeybind(Content, "Keybind", Config.Keybind, function(k)
+    Config.Keybind = k
+end)
+
+makeCycle(Content, "Mode", { "Hold", "Toggle" }, 1, function(v)
+    Config.HoldMode = (v == "Hold")
+    Aiming = false
+end)
+
+makeSlider(Content, "FOV", 20, 400, Config.FOV, function(v)
+    Config.FOV = v
+    FovCircle.Size = UDim2.fromOffset(v * 2, v * 2)
+end)
+
+makeSlider(Content, "Smoothness", 1, 20, Config.Smoothness, function(v)
+    Config.Smoothness = v
+end)
+
+makeSlider(Content, "Max distance", 50, 1000, Config.MaxDistance, function(v)
+    Config.MaxDistance = v
+end)
+
+makeCycle(Content, "Aim part", { "Head", "UpperTorso", "LowerTorso", "HumanoidRootPart" }, 1, function(v)
+    Config.AimPart = v
+end)
+
+makeToggle(Content, "Wall check", Config.WallCheck, function(v)
+    Config.WallCheck = v
+end)
+
+makeToggle(Content, "Team check", Config.TeamCheck, function(v)
+    Config.TeamCheck = v
+end)
+
+FovCircle.Size = UDim2.fromOffset(Config.FOV * 2, Config.FOV * 2)
+
+-- ============================================================
+-- DRAGGABLE
+-- ============================================================
+
+do
+    local dragging, dragStart, startPos
+
+    Header.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging  = true
+            dragStart = input.Position
+            startPos  = Main.Position
+        end
+    end)
+
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = false
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+            local delta = input.Position - dragStart
+            Main.Position = UDim2.new(
+                startPos.X.Scale, startPos.X.Offset + delta.X,
+                startPos.Y.Scale, startPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+end
+
+-- ============================================================
+-- TARGETING
+-- ============================================================
+
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+rayParams.IgnoreWater = true
+
+local function is_visible(part)
+    if not Config.WallCheck then return true end
+    rayParams.FilterDescendantsInstances = { LocalPlayer.Character, part }
+    local origin = Camera.CFrame.Position
+    local result = Workspace:Raycast(origin, part.Position - origin, rayParams)
+    return result == nil
+end
+
+local function get_target()
+    local center = Vector2.new(Camera.ViewportSize.X * 0.5, Camera.ViewportSize.Y * 0.5)
+    local best, bestDist = nil, math.huge
+    local myTeam = LocalPlayer.Team
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer then
+            local char = plr.Character
+            if char then
+                local hum = char:FindFirstChildOfClass("Humanoid")
+                if hum and hum.Health > 0 then
+                    local root = char:FindFirstChild("HumanoidRootPart")
+                    if root then
+                        local dist3 = (root.Position - Camera.CFrame.Position).Magnitude
+                        if dist3 <= Config.MaxDistance then
+                            local okTeam = true
+                            if Config.TeamCheck and plr.Team and myTeam and plr.Team == myTeam then
+                                okTeam = false
+                            end
+                            if okTeam then
+                                local part = char:FindFirstChild(Config.AimPart)
+                                    or char:FindFirstChild("Head")
+                                    or root
+                                if part and is_visible(part) then
+                                    local sp, onScreen = Camera:WorldToViewportPoint(part.Position)
+                                    if onScreen then
+                                        local d = (Vector2.new(sp.X, sp.Y) - center).Magnitude
+                                        if d <= Config.FOV and d < bestDist then
+                                            bestDist = d
+                                            best = part
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    return best
+end
+
+-- ============================================================
+-- AIM LOOP
+-- ============================================================
+
+local function move_mouse(dx, dy)
+    if type(mousemoverel) == "function" then
+        pcall(mousemoverel, dx, dy)
+        return true
+    end
+    return false
+end
+
+RunService.RenderStepped:Connect(function()
+    if not Config.Enabled or not Aiming then return end
+
+    local target = get_target()
+    if not target then return end
+
+    local sp = Camera:WorldToViewportPoint(target.Position)
+    local center = Vector2.new(Camera.ViewportSize.X * 0.5, Camera.ViewportSize.Y * 0.5)
+    local delta  = Vector2.new(sp.X, sp.Y) - center
+    local smooth = math.clamp(Config.Smoothness, 1, 20)
+
+    local moved = move_mouse(delta.X / smooth, delta.Y / smooth)
+
+    if not moved then
+        -- camera fallback voor executors zonder mousemoverel
+        local camPos  = Camera.CFrame.Position
+        local desired = CFrame.lookAt(camPos, target.Position)
+        Camera.CFrame = Camera.CFrame:Lerp(desired, 1 / smooth)
+    end
+end)
+
+-- ============================================================
+-- INPUT
+-- ============================================================
+
+UserInputService.InputBegan:Connect(function(input, gpe)
+    if Rebinding then return end
+    if gpe then return end
+    if not Config.Enabled then return end
+    if input.KeyCode ~= Config.Keybind then return end
+
+    if Config.HoldMode then
+        Aiming = true
+    else
+        Aiming = not Aiming
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input, gpe)
+    if input.KeyCode ~= Config.Keybind then return end
+    if Config.HoldMode then
+        Aiming = false
+    end
+end)
+
+-- camera swap
+Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+    if Workspace.CurrentCamera then
+        Camera = Workspace.CurrentCamera
+    end
+end)
